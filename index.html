@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>বাংলার কৃষক অ্যাপ</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f4f7f2; color: #1b2e1e; }
+    header { background: #1f6f3b; color: #fff; padding: 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 9px 14px; font-weight: 600; }
+    .btn-light { background: #fff; color: #1f6f3b; }
+    .btn-primary { background: #1f6f3b; color: #fff; }
+    main { max-width: 960px; margin: 18px auto; padding: 0 14px 40px; display: grid; gap: 16px; }
+    .card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    input, select { padding: 10px 12px; border: 1px solid #cbd5c0; border-radius: 8px; font-size: 1rem; }
+    input { flex: 1; min-width: 190px; }
+    .price-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid #e3ece0; border-radius: 10px; padding: 12px; margin-bottom: 10px; background: #fbfdfb; }
+    .crop-name { font-weight: 700; font-size: 1.05rem; }
+    .crop-meta { font-size: 0.9rem; color: #4b5d4e; margin-top: 3px; }
+    .price-box { text-align: right; font-weight: 700; color: #1f6f3b; }
+    .price-sub { font-size: 0.85rem; color: #374151; font-weight: 500; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .recording { outline: 3px solid #dc2626; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>বাংলার কৃষক অ্যাপ</h1>
+    <button id="installBtn" class="btn-light" type="button">অ্যাপ ইনস্টল</button>
+  </header>
+
+  <main>
+    <!-- বাজারদর ও কৃষকের তালিকা -->
+    <section class="card">
+      <h2>বাজারদর ও কৃষকের তালিকা</h2>
+      <div class="controls">
+        <input id="marketSearch" type="text" placeholder="ফসল, বিভাগ বা কৃষকের নাম খুঁজুন..." />
+        <select id="divisionFilter">
+          <option value="সব">সব বিভাগ</option>
+          <option value="ঢাকা">ঢাকা</option>
+          <option value="রাজশাহী">রাজশাহী</option>
+          <option value="বগুড়া">বগুড়া</option>
+          <option value="খুলনা">খুলনা</option>
+          <option value="রংপুর">রংপুর</option>
+          <option value="চট্টগ্রাম">চট্টগ্রাম</option>
+        </select>
+        <button id="marketMic" class="btn-primary" type="button">🎤 ভয়েস</button>
+      </div>
+      <div id="priceList"></div>
+    </section>
+
+    <!-- পেজ থেকেই নতুন কৃষক ও দাম যোগ করার ফর্ম -->
+    <section class="card">
+      <h2>নতুন কৃষক ও দাম যুক্ত করুন</h2>
+      <form id="addEntryForm" class="form-grid">
+        <input id="farmerInput" type="text" placeholder="কৃষকের নাম (যেমন: মো: কাজী লিটন )" required />
+        <input id="cropInput" type="text" placeholder="ফসলের নাম (যেমন: সরিষা)" required />
+        <input id="unitInput" type="text" placeholder="একক (কেজি / মণ)" value="কেজি" required />
+        <select id="divInput">
+          <option value="ব্রাম্মনবাড়ীয়া">কসবা</option>
+          <option value="রাজশাহী">রাজশাহী</option>
+          <option value="বগুড়া">বগুড়া</option>
+          <option value="খুলনা">খুলনা</option>
+          <option value="রংপুর">রংপুর</option>
+          <option value="চট্টগ্রাম">চট্টগ্রাম</option>
+        </select>
+        <input id="wholesaleInput" type="number" placeholder="পাইকারি দাম (৳)" required />
+        <input id="retailInput" type="number" placeholder="খুচরা দাম (৳)" required />
+        <button class="btn-primary" type="submit">তালিকায় যোগ করুন</button>
+      </form>
+    </section>
+
+    <!-- ফসলের রোগ/সমস্যা অনুসন্ধান -->
+    <section class="card">
+      <h2>ফসলের রোগ ও পরামর্শ</h2>
+      <div class="controls">
+        <input id="symptomInput" type="text" placeholder="লক্ষণ লিখুন (যেমন: পাতা হলুদ)..." />
+        <button id="diseaseMic" class="btn-primary" type="button">🎤 ভয়েস</button>
+      </div>
+      <p id="diseaseResult">লক্ষণ লিখলে বা বললে প্রাথমিক পরামর্শ এখানে দেখাবে।</p>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'banglar_krishok_market_v1';
+
+    // ডিফল্ট ডেমো বাজারদর ও কৃষকের তালিকা
+    const defaultMarketData = [
+      { crop: 'মিনিকেট চাল', unit: 'কেজি', div: 'ঢাকা', farmer: 'কাজী লিটন', wholesale: 62, retail: 68 },
+      { crop: 'ব্রি-২৮ ধান', unit: 'মণ', div: 'রাজশাহী', farmer: 'রফিকুল ইসলাম', wholesale: 1250, retail: 1320 },
+      { crop: 'আলু (ডায়মন্ড)', unit: 'কেজি', div: 'বগুড়া', farmer: 'আব্দুল করিম', wholesale: 28, retail: 35 },
+      { crop: 'পেঁয়াজ (দেশি)', unit: 'কেজি', div: 'রাজশাহী', farmer: 'মোতালেব হোসেন', wholesale: 85, retail: 95 },
+      { crop: 'কাঁচা মরিচ', unit: 'কেজি', div: 'খুলনা', farmer: 'সোহেল রানা', wholesale: 90, retail: 110 },
+      { crop: 'টমেটো', unit: 'কেজি', div: 'রংপুর', farmer: 'জাহিদুল হক', wholesale: 45, retail: 55 },
+      { crop: 'বেগুন', unit: 'কেজি', div: 'চট্টগ্রাম', farmer: 'নুরুল আমিন', wholesale: 40, retail: 50 },
+      { crop: 'রসুন (দেশি)', unit: 'কেজি', div: 'ঢাকা', farmer: 'সাইফুল ইসলাম', wholesale: 170, retail: 190 }
+    ];
+
+    function loadMarketData() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length) return parsed;
+        }
+      } catch (_) {}
+      return [...defaultMarketData];
+    }
+
+    let marketData = loadMarketData();
+
+    const priceListEl = document.getElementById('priceList');
+    const searchEl = document.getElementById('marketSearch');
+    const divEl = document.getElementById('divisionFilter');
+
+    function saveAndRender() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(marketData)); } catch (_) {}
+      renderPrices();
+    }
+
+    function renderPrices() {
+      const q = (searchEl?.value || '').trim().toLowerCase();
+      const d = divEl?.value || 'সব';
+
+      const filtered = marketData.filter(item =>
+        (d === 'সব' || item.div === d) &&
+        (
+          item.crop.toLowerCase().includes(q) ||
+          item.div.toLowerCase().includes(q) ||
+          (item.farmer || '').toLowerCase().includes(q)
+        )
+      );
+
+      if (!filtered.length) {
+        priceListEl.innerHTML = '<div class="crop-meta">কোনো তথ্য পাওয়া যায়নি।</div>';
+        return;
+      }
+
+      priceListEl.innerHTML = filtered.map(item => `
+        <div class="price-item">
+          <div>
+            <div class="crop-name">${item.crop}</div>
+            <div class="crop-meta">বিভাগ: ${item.div} • কৃষক: ${item.farmer || 'তথ্য নেই'} • একক: ${item.unit}</div>
+          </div>
+          <div class="price-box">
+            ৳${item.retail} / ${item.unit}
+            <div class="price-sub">পাইকারি: ৳${item.wholesale}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // নতুন কৃষক ও দাম যোগ করা
+    document.getElementById('addEntryForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const entry = {
+        farmer: document.getElementById('farmerInput').value.trim(),
+        crop: document.getElementById('cropInput').value.trim(),
+        unit: document.getElementById('unitInput').value.trim() || 'কেজি',
+        div: document.getElementById('divInput').value,
+        wholesale: Number(document.getElementById('wholesaleInput').value),
+        retail: Number(document.getElementById('retailInput').value)
+      };
+      marketData.unshift(entry);
+      e.target.reset();
+      document.getElementById('unitInput').value = 'কেজি';
+      saveAndRender();
+    });
+
+    searchEl.addEventListener('input', renderPrices);
+    divEl.addEventListener('change', renderPrices);
+    renderPrices();
+
+    // সাধারণ রোগ পরামর্শ ফিল্টার
+    const symptomInput = document.getElementById('symptomInput');
+    const diseaseResult = document.getElementById('diseaseResult');
+    symptomInput.addEventListener('input', () => {
+      const val = symptomInput.value.trim();
+      if (!val) {
+        diseaseResult.textContent = 'লক্ষণ লিখলে বা বললে প্রাথমিক পরামর্শ এখানে দেখাবে।';
+        return;
+      }
+      if (val.includes('হলুদ')) {
+        diseaseResult.textContent = 'পাতা হলুদ হলে নাইট্রোজেনের ঘাটতি বা জলাবদ্ধতা যাচাই করুন; স্থানীয় কৃষি অফিসে নমুনা দেখান।';
+      } else if (val.includes('দাগ') || val.includes('পচা')) {
+        diseaseResult.textContent = 'দাগ বা পচা রোগে আক্রান্ত পাতা সরিয়ে ফেলুন এবং অনুমোদিত ছত্রাকনাশকের পরামর্শ নিন।';
+      } else {
+        diseaseResult.textContent = `"${val}" লক্ষণের জন্য নিকটস্থ উপ-সহকারী কৃষি কর্মকর্তার পরামর্শ নিন।`;
+      }
+    });
+
+    // ভয়েস সার্চ সেটআপ
+    function setupVoice(btnId, inputId, onDone) {
+      const btn = document.getElementById(btnId);
+      const input = document.getElementById(inputId);
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!btn || !input || !SpeechRecognition) return;
+
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'bn-BD';
+      recognition.interimResults = false;
+
+      btn.addEventListener('click', () => {
+        btn.classList.add('recording');
+        try { recognition.start(); } catch (_) {}
+      });
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        input.value = transcript;
+        input.dispatchEvent(new Event('input'));
+        if (onDone) onDone(transcript);
+      };
+
+      recognition.onend = () => btn.classList.remove('recording');
+      recognition.onerror = () => btn.classList.remove('recording');
+    }
+
+    setupVoice('marketMic', 'marketSearch');
+    setupVoice('diseaseMic', 'symptomInput');
+
+    // PWA ইনস্টল প্রম্পট
+    let deferredPrompt;
+    const installBtn = document.getElementById('installBtn');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+    });
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          deferredPrompt = null;
+        } else {
+          alert('ব্রাউজারের মেনু (⋮) থেকে "Add to Home screen" নির্বাচন করুন।');
+        }
+      });
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
